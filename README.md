@@ -40,6 +40,7 @@ private repository needs a paid GitHub plan.
 - `src/Sky.jsx`, `src/weather.js`: the sky and the Dallas weather
 - `src/link.js`: packs a letter into a link and reads it back
 - `src/assets/*.webp`: paper, envelope, wax, ink and cloud textures
+- `public/preview.jpg`, `index.html`: what a link looks like in a text message
 - `src/standard.js`: the text every new letter starts with
 - `src/rooms.js`: words for the made-up rooms
 

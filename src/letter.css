@@ -60,12 +60,14 @@
 .sheet{
   position:relative;isolation:isolate;display:flex;flex-direction:column;width:100%;min-height:calc(var(--w)*1.41);padding:calc(var(--w)*.045) calc(var(--w)*.095) calc(var(--w)*.05);
   color:var(--ink);font:clamp(16px,var(--w)*.031,18px)/1.28 var(--hand);
-  /* Two creases and the gentle bend each fold leaves in the paper. */
+  /* The creases, and the gentle bend each fold leaves in the paper. The third one only
+     has a height when the letter is long enough to be folded again. */
   --f:calc(var(--w)*var(--fold));--band:calc(var(--w)*.2);
   --crease:linear-gradient(rgba(84,48,16,0),rgba(84,48,16,.13) 44%,rgba(70,38,10,.3) 49.4%,rgba(255,250,230,.6) 50.6%,rgba(255,250,230,.2) 56%,rgba(255,250,230,0));
   background:
     var(--crease) 0 calc(var(--f) - var(--band)/2)/100% var(--band) no-repeat,
     var(--crease) 0 calc(var(--f)*2 - var(--band)/2)/100% var(--band) no-repeat,
+    var(--crease) 0 calc(var(--f)*3 - var(--band)/2)/100% clamp(0px,(100% - var(--f)*var(--long))*999,var(--band)) no-repeat,
     linear-gradient(100deg,rgba(255,252,238,.2),rgba(255,252,238,0) 45%,rgba(84,48,16,.13)),
     url(./assets/paper.webp) 0 0/100% auto #e6d5ab;
   /* Ragged cut edge: the top and bottom keep their shape however long the letter

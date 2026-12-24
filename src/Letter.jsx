@@ -13,6 +13,7 @@ import sealGlow from './assets/seal-glow.webp';
 import './letter.css';
 
 const FOLD = 0.43; // height of a folded panel, as a share of the paper's width
+const LONG = 3.5; // a letter more than this many panels tall is folded one more time
 const DEPTH = 1200; // px from the reader's eye to the paper, as in letter.css
 const THICK = 0.02; // the filled envelope's thickness, as a share of its width
 const OPENING = 5000; // ms
@@ -59,10 +60,22 @@ function Front({ name, address, ghost }) {
   const shown = text.length || !ghost ? text : ['Their name,', 'Their address'];
   const key = shown.join('\n');
   useLayoutEffect(() => {
-    const fit = () => layOut(ref.current);
+    // Measure again whenever the envelope or the writing changes size. The first try can
+    // come before the page is laid out or the font is in, and Safari may not say so.
+    const address = ref.current;
+    let frame = 0;
+    const fit = () => address.isConnected && layOut(address);
+    const again = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
     fit();
-    document.fonts.addEventListener('loadingdone', fit);
-    return () => document.fonts.removeEventListener('loadingdone', fit);
+    const observer = new ResizeObserver(again);
+    [address, ...address.children].forEach((el) => observer.observe(el));
+    document.fonts.addEventListener('loadingdone', again);
+    document.fonts.ready.then(again);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', again);
+    };
   }, [key]);
   return (
     <div className={`address${text.length ? '' : ' ghost'}`} ref={ref}>
@@ -101,26 +114,32 @@ function Sheet({ name, address, body, sign, ghost, caret, markRef, ...rest }) {
   );
 }
 
-// The folded letter below its top panel, as [distance from the top, height] pieces:
-// one folded panel, then short strips that can bend, so the rest uncurls like paper.
-// Nothing is made for the part of a long letter that is below the screen.
+// The folded letter below its top panel, as [distance from the top, height] pieces: one
+// folded panel (two for a long letter), then short strips that can bend, so the rest
+// uncurls like paper. Little is made for the part of a long letter below the screen.
 function piecesOf(stage, paper) {
-  const w = paper.offsetWidth, fold = w * FOLD;
-  const end = Math.min(paper.offsetHeight, stage.clientHeight + w * 0.1);
-  const rest = Math.max(end - fold * 2, 0), strips = Math.min(5, Math.max(1, Math.round(rest / (w * 0.27))));
-  return [[fold, fold], ...Array.from({ length: strips }, (_, i) => [fold * 2 + (rest / strips) * i, rest / strips])];
+  const w = paper.offsetWidth, fold = w * FOLD, tall = paper.offsetHeight;
+  const panels = tall > fold * LONG ? 2 : 1, below = fold * (panels + 1);
+  const end = Math.min(tall, Math.max(stage.clientHeight + w * 0.1, below + fold * 0.6));
+  const rest = Math.max(end - below, 0), strips = Math.min(5, Math.max(1, Math.round(rest / (w * 0.27))));
+  return [
+    ...Array.from({ length: panels }, (_, i) => ({ from: fold * (i + 1), height: fold, panel: true })),
+    ...Array.from({ length: strips }, (_, i) => ({ from: below + (rest / strips) * i, height: rest / strips })),
+  ];
 }
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { const t = clamp(x); return t * t * t * (t * (t * 6 - 15) + 10); };
 
 // The angle at each fold of the letter, `u` running from 0 (folded) to 1 (flat).
-// The first fold opens first and pulls the next. Every angle only ever eases one way.
-function foldAngle(i, count, u) {
-  const from = i === 0 ? -178 : i === 1 ? 176 : -Math.min(62, 230 / (count - 1));
-  const delay = i === 0 ? 0 : i === 1 ? 0.12 : 0.22 + (i - 2) * 0.045;
+// Sharp folds go back and forth, then the strips curl away behind. The first fold opens
+// first and pulls the next. Every angle only ever eases one way.
+const foldAngle = (panels) => (i, count, u) => {
+  const way = i % 2 ? 1 : -1, curl = panels % 2 ? -1 : 1;
+  const from = i <= panels ? way * (i ? 176 : 178) : curl * Math.min(62, 230 / (count - panels));
+  const delay = i <= panels ? i * 0.12 : panels * 0.12 + 0.1 + (i - panels - 1) * 0.045;
   return from * (1 - smooth((u - delay) / (0.98 - delay)));
-}
+};
 
 // The flap peels from its tip: the tip turns over first and the bend travels up to
 // the hinge. Pieces are [distance from the hinge, height] in envelope widths. The
@@ -233,7 +252,8 @@ function choreograph(stage, letter) {
 
   // 5. It falls open, with a shadow that reaches exactly as far as the paper does
   const START = 0.7;
-  const unfold = bend([...letter.querySelectorAll('.chain .joint')], START, 1, foldAngle, 2, w * FOLD, w * FOLD);
+  const panels = letter.querySelectorAll('.chain .folded').length;
+  const unfold = bend([...letter.querySelectorAll('.chain .joint')], START, 1, foldAngle(panels), panels + 1, w * FOLD, w * FOLD);
   seen($('.chain'), START);
   seen($('.layers'), 0.16, START + 0.05);
   const tall = paper.offsetHeight;
@@ -338,8 +358,8 @@ export default function Letter({ letter, open, speed = 1, ghost = false, caret =
   const sheet = { name: letter.name, address: letter.address, body: letter.body, sign: letter.sign, ghost };
   // Pieces lie on top of each other; choreograph() puts each in its place. The letter
   // folds away behind itself, so there the first piece is the nearest.
-  const chain = pieces.map(([from, height], i) => (
-    <div className="joint" key={i} style={{ height, zIndex: pieces.length - i }}>
+  const chain = pieces.map(({ from, height, panel }, i) => (
+    <div className={`joint${panel ? ' folded' : ''}`} key={i} style={{ height, zIndex: pieces.length - i }}>
       <div className="face"><div style={{ top: -from }}><Sheet {...sheet} /></div><div className="shade-top" /><div className="shade-foot" /></div>
       <div className="back"><div className="shade-top" /><div className="shade-foot" /></div>
     </div>
@@ -373,7 +393,7 @@ export default function Letter({ letter, open, speed = 1, ghost = false, caret =
   });
   return (
     <div className={`stage${phase === 'open' ? ' can-scroll' : ''}`} ref={stageRef}>
-      <div className={`letter is-${phase}`} ref={letterRef} style={{ '--fold': FOLD }}>
+      <div className={`letter is-${phase}`} ref={letterRef} style={{ '--fold': FOLD, '--long': LONG }}>
         <div className="env env-rear" aria-hidden="true">
           <div className="env-edges" />
           <img className="env-sheet" src={inside} alt="" />

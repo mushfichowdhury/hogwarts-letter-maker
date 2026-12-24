@@ -31,7 +31,7 @@ export default function Recipient({ hash }) {
   }
   return (
     <main className={`recipient${ready ? ' is-ready' : ''}`}>
-      <Letter letter={letter} open={open} onRest={() => document.querySelector('.recipient .sheet')?.focus({ preventScroll: true })}>
+      <Letter letter={letter} open={open} onRest={() => document.querySelector('.paper > .sheet')?.focus({ preventScroll: true })}>
         {!open && <button className="prompt" onClick={() => setOpen(true)}><span>Open your letter</span></button>}
       </Letter>
     </main>

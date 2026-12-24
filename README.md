@@ -1,42 +1,53 @@
 # Hogwarts letter maker
 
-Type in your guests' names and an invitation, and an owl delivers each guest a
-wax-sealed envelope that opens into a parchment letter. Save each letter as a
-video or a picture, or save every guest's video in one zip.
+Address an envelope, write the letter inside it, and send it as a link. Whoever
+opens the link sees the front of the envelope and can open it to read the letter.
+The night sky behind it follows the current weather in Dallas.
 
 ## Run it
 
-Built with React and Vite. You need Node.js 22.12 or newer.
+Built with React and Vite. The Node version is in `.nvmrc`.
 
 ```bash
+nvm use
 npm install
 npm run dev
 ```
 
-`npm run build` writes the finished app to `dist/index.html`, one file you can
-open directly in a browser. The letter's fonts come from Google Fonts, so it
-needs an internet connection to look right.
+`npm run build` writes the site to `dist/`, ready for any static host.
 
-## Where things are
+## Put it online
 
-- `src/App.jsx`: the form and saving
-- `src/Player.jsx`: the preview and its controls
-- `src/engine.js`: draws the animation
-- `src/presets.js`: sample wording, wax colours and shapes
-- `src/recorder.js`: records the animation as a video
+`.github/workflows/deploy.yml` publishes to GitHub Pages on every push to `main`.
+Turn it on once under Settings > Pages > Source: GitHub Actions. Pages on a
+private repository needs a paid GitHub plan.
 
 ## Good to know
 
-- Guests go one per line, with an optional address after a comma.
-- `{name}` in the message becomes the guest's name.
-- Videos record at playing speed and have no sound. Keep the tab in view.
-- Videos save as MP4 where the browser supports it, otherwise WebM.
+- The letter is stored in the link itself, after the `#`. There is no database,
+  nothing expires, and anyone who has the link can read the letter.
+- A sent letter can't be changed. Edit it and send the new link.
+- Links use the address of the site they were made on, so make them on the live
+  site and not on localhost.
+- Add `?weather=clear`, `partly`, `cloud`, `fog`, `drizzle`, `rain`, `snow` or
+  `storm` to the address to try a sky.
 
-An unofficial fan project. The Hogwarts crest (`src/assets/crest.jpg`) and name
-belong to their owners, so keep this for personal use.
+## Where things are
 
-## Fonts
+- `src/Maker.jsx`: the form and the finished link
+- `src/Recipient.jsx`: the page people open
+- `src/Letter.jsx`, `src/letter.css`: the envelope, the letter and the opening
+- `src/Sky.jsx`, `src/weather.js`: the sky and the Dallas weather
+- `src/link.js`: packs a letter into a link and reads it back
+- `src/assets/*.webp`: paper, envelope, wax, ink and cloud textures
+- `src/standard.js`: the text every new letter starts with
+- `src/rooms.js`: words for the made-up rooms
 
-The envelope is addressed in 4 Privet Drive (`src/assets/4PrivetDrive.otf`), a
-fan-made font. Check its licence before making this project public. It has no
-accented letters, so those fall back to another script font.
+## Credits
+
+An unofficial fan project. The Hogwarts crest (`src/assets/crest.jpg`, the
+original of the smaller images) and name belong to their owners. The envelope and
+the letter are set in 4 Privet Drive (`src/assets/4PrivetDrive.otf`), a fan-made
+font: check its licence before making this public. It has no accented letters and
+few symbols, so those fall back to IM Fell English. That and the signature font,
+Mrs Saint Delafield, come from Google Fonts. The weather comes from [Open-Meteo](https://open-meteo.com/).

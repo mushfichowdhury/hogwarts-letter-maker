@@ -1,0 +1,2 @@
+// The text a new letter starts with, after "Dear ...,". It can all be edited.
+export const STANDARD_BODY = 'We are pleased to inform you that you have been invited to a magical gathering on the 25th of December at precisely 10 o’clock in the morning. A splendid feast of traditional Bangla nashta shall be served, followed by a screening of Harry Potter. Guests are kindly requested to arrive by broomstick, Floo Powder, or any suitable form of Muggle transportation. We await your owl of confirmation.';

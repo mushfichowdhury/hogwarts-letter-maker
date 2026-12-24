@@ -153,43 +153,51 @@ function choreograph(stage, letter) {
   ]);
   const gentle = 'cubic-bezier(.5,0,.25,1)';
 
-  // Bends a chain of pieces between two moments. Angles are sampled, so each piece can
-  // be lit by the direction it really faces. `creases` is how many of the first joints
-  // are sharp folds; shade runs smoothly across the others. Returns how far the chain
-  // reaches down the page, for its shadow.
-  const bend = (joints, from, to, angle, creases) => {
-    const steps = Array.from({ length: 49 }, (_, k) => k / 48), last = joints.length - 1;
+  // Bends a chain of pieces between two moments. Each piece is placed by itself, from the
+  // sum of the folds above it, and shows whichever side faces the reader. (Nesting the
+  // pieces in CSS 3D would do the same, but browsers don't all draw that alike.)
+  // Angles are sampled, so each piece can be lit by the direction it really faces.
+  // `eye` is the height the reader looks from, `start` where the chain hangs from.
+  // `creases` is how many of the first joints are sharp folds; shade runs smoothly across
+  // the others. Returns how far the chain reaches down the page, for its shadow.
+  const bend = (joints, from, to, angle, creases, start, eye) => {
+    const steps = Array.from({ length: 65 }, (_, k) => k / 64), last = joints.length - 1;
     const when = (u) => Math.min(1, from + (to - from) * u);
-    const heights = joints.map((el) => el.offsetHeight);
-    const turns = steps.map((u) => joints.map((_, i) => angle(i, joints.length, u)));
-    const facing = turns.map((row) => { let sum = 0; return row.map((a) => (sum += a)); });
+    const heights = joints.map((el) => parseFloat(getComputedStyle(el).height));
+    const facing = steps.map((u) => { let sum = 0; return joints.map((_, i) => (sum += angle(i, joints.length, u))); });
+    // Where each piece starts, [down the page, towards the reader], plus the chain's end
+    const spots = facing.map((g) => g.reduce((all, deg, i) => {
+      const [y, z] = all[i];
+      return [...all, [y + heights[i] * Math.cos(radians(deg)), z + heights[i] * Math.sin(radians(deg))]];
+    }, [[start, 0]]));
+    const onScreen = ([y, z]) => eye + ((y - eye) * DEPTH) / (DEPTH - z);
     const shade = (el, q, value) => {
       const target = el.querySelector(`:scope > ${q}`);
       if (target) track(target, 'opacity', steps.map((u, k) => [when(u), value(facing[k]).toFixed(3)]));
     };
     joints.forEach((el, i) => {
-      track(el, 'transform', steps.map((u, k) => [when(u), `rotateX(${turns[k][i].toFixed(2)}deg)`]));
+      el.style.transformOrigin = `50% ${eye}px`;
+      track(el, 'transform', steps.map((u, k) => {
+        const [y, z] = spots[k][i];
+        return [when(u), `perspective(${DEPTH}px) translate3d(0,${(y - eye).toFixed(2)}px,${z.toFixed(2)}px) rotateX(${facing[k][i].toFixed(2)}deg) translateY(${eye}px)`];
+      }));
+      const front = spots.map((spot) => onScreen(spot[i + 1]) >= onScreen(spot[i]));
       for (const [side, flip] of [['.face', 0], ['.back', 180]]) {
+        track(el.querySelector(`:scope > ${side}`), 'opacity', steps.map((u, k) => [when(u), front[k] === !flip ? 1 : 0, 'step-end']));
         const own = (g) => darkness(g[i] + flip);
         shade(el, `${side} .shade-top`, (g) => (i >= creases && i > 0 ? (darkness(g[i - 1] + flip) + own(g)) / 2 : own(g)));
         shade(el, `${side} .shade-foot`, (g) => (i >= creases - 1 && i < last ? (own(g) + darkness(g[i + 1] + flip)) / 2 : own(g)));
       }
     });
-    const reach = facing.map((g) => {
-      let y = 0, z = 0, far = 0;
-      g.forEach((deg, i) => {
-        y += heights[i] * Math.cos(radians(deg)); z += heights[i] * Math.sin(radians(deg));
-        far = Math.max(far, (y * DEPTH) / (DEPTH - z));
-      });
-      return far;
-    });
-    return steps.map((u, k) => [when(u), reach[k]]);
+    return steps.map((u, k) => [when(u), Math.max(0, ...spots[k].slice(1).map(onScreen)) - start]);
   };
 
   const front = $('.env-front'), paper = $('.paper');
   const e = front.offsetWidth, top = front.offsetTop, w = paper.offsetWidth, home = paper.offsetTop;
   const s = (0.9 * e) / w;
-  const drop = stage.clientHeight - top + e * 0.45;
+  const drop = stage.clientHeight - top + e * 0.55;
+  // On a short screen the envelope sinks while the flap opens, so the seal stays in view.
+  const sink = Math.max(0, e * 0.533 + 10 - top);
 
   // 1. Turn the envelope over. It is a slab: front, back and a paper edge between them.
   const thick = e * THICK;
@@ -201,7 +209,7 @@ function choreograph(stage, letter) {
   seen($('.env-side'), 0, 0.16);
   for (const el of [$('.env-rear'), $('.env-fore')]) {
     // It later slides down and away, leaving the letter behind
-    track(el, 'transform', [[0.08, env(0, -90), 'ease-out'], [0.16, env(0, 0)], [0.55, env(0, 0), 'cubic-bezier(.55,0,.6,1)'], [0.78, env(drop, 0)]]);
+    track(el, 'transform', [[0.08, env(0, -90), 'ease-out'], [0.16, env(0, 0)], [0.27, env(0, 0), 'ease-in-out'], [0.5, env(sink, 0)], [0.55, env(sink, 0), 'cubic-bezier(.55,0,.6,1)'], [0.78, env(drop, 0)]]);
     seen(el, 0.08, 0.78);
   }
 
@@ -209,7 +217,7 @@ function choreograph(stage, letter) {
   track($('.seal-glow'), 'opacity', [[0.16, 0, 'ease-in-out'], [0.25, 1, 'ease-in-out'], [0.38, 0]]);
 
   // 3. The flap peels open, and the shadow under it draws back as it goes
-  const peel = bend([...letter.querySelectorAll('.flap .joint')], 0.27, 0.56, peelAngle, 0);
+  const peel = bend([...letter.querySelectorAll('.flap .joint')], 0.27, 0.56, peelAngle, 0, 0, e * 0.314);
   const whole = peel[0][1];
   track($('.flap-shadow'), 'transform', peel.map(([t, far]) => [t, `scaleY(${Math.max(0.02, far / whole).toFixed(4)})`]));
   track($('.flap-shadow'), 'opacity', [[0.27, 0.55], [0.5, 0.35], [0.56, 0]]);
@@ -218,13 +226,14 @@ function choreograph(stage, letter) {
   seen($('.flap-inside'), 0.56);
 
   // 4. The letter rises as the envelope leaves, then comes closer
-  track(paper, 'translate', [[0.55, `0 ${top + 0.05 * e - home}px`, gentle], [0.8, '0 0px']]);
+  const inside = top + 0.05 * e - home;
+  track(paper, 'translate', [[0.27, `0 ${inside}px`, 'ease-in-out'], [0.5, `0 ${inside + sink}px`], [0.55, `0 ${inside + sink}px`, gentle], [0.8, '0 0px']]);
   track(paper, 'scale', [[0.67, `${s}`, gentle], [0.82, '1']]);
   seen(paper, 0.16);
 
   // 5. It falls open, with a shadow that reaches exactly as far as the paper does
   const START = 0.7;
-  const unfold = bend([...letter.querySelectorAll('.chain .joint')], START, 1, foldAngle, 2);
+  const unfold = bend([...letter.querySelectorAll('.chain .joint')], START, 1, foldAngle, 2, w * FOLD, w * FOLD);
   seen($('.chain'), START);
   seen($('.layers'), 0.16, START + 0.05);
   const tall = paper.offsetHeight;
@@ -232,6 +241,8 @@ function choreograph(stage, letter) {
   track($('.cast'), 'opacity', [[0.6, 0], [0.78, 0.7], [1, 1]]);
   return all;
 }
+
+const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // For people who ask their device for less motion: a plain cross-fade.
 function crossFade(letter) {
@@ -242,10 +253,11 @@ function crossFade(letter) {
 }
 
 const PARTS = [paper, sealGlow, sealBack, inside, pocket, flap, flapInside, seal, crest];
-const readyParts = () => Promise.race([
+let ready;
+const readyParts = () => (ready ??= Promise.race([
   Promise.allSettled(PARTS.map((src) => { const i = new Image(); i.src = src; return i.decode(); })),
   new Promise((r) => setTimeout(r, 2000)),
-]);
+]));
 
 export default function Letter({ letter, open, speed = 1, ghost = false, caret = null, onRest, children }) {
   const [phase, setPhase] = useState(open ? 'open' : 'closed');
@@ -256,19 +268,35 @@ export default function Letter({ letter, open, speed = 1, ghost = false, caret =
 
   const settled = phase === (open ? 'open' : 'closed');
   useEffect(() => {
-    if (settled) return;
-    setPieces(piecesOf(stageRef.current, letterRef.current.querySelector('.paper')));
-    setPhase('moving');
-  }, [settled]);
+    if (settled || phase === 'moving') return undefined;
+    const stage = stageRef.current;
+    const start = () => {
+      setPieces(piecesOf(stage, letterRef.current.querySelector('.paper')));
+      setPhase('moving');
+    };
+    if (stage.scrollTop < 2) { start(); return undefined; }
+    // Glide back to the top of a long letter before folding it up
+    stage.scrollTo({ top: 0, behavior: isCalm() ? 'instant' : 'smooth' });
+    const began = performance.now();
+    let frame = requestAnimationFrame(function look() {
+      if (stage.scrollTop < 2 || performance.now() - began > 700) start();
+      else frame = requestAnimationFrame(look);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [settled, phase]);
 
+  // Where the animation has got to, so that turning back halfway, or a change of size
+  // (the phone keyboard closing), carries on from there.
+  const clock = useRef(null);
   useLayoutEffect(() => {
-    if (phase !== 'moving') return undefined;
+    if (phase !== 'moving') { clock.current = null; return undefined; }
     let live = true;
     const stage = stageRef.current;
     stage.scrollTop = 0;
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const calm = isCalm();
     const all = calm ? crossFade(letterRef.current) : choreograph(stage, letterRef.current);
-    all.forEach((a) => { a.pause(); a.currentTime = open ? 0 : a.effect.getTiming().duration; });
+    const length = all[0].effect.getTiming().duration;
+    all.forEach((a) => { a.pause(); a.currentTime = clock.current ?? (open ? 0 : length); });
     readyParts().then(() => {
       if (!live) return;
       all.forEach((a) => { a.playbackRate = (open ? 1 : -1.5) * (calm ? 1 : speed); a.play(); });
@@ -278,8 +306,19 @@ export default function Letter({ letter, open, speed = 1, ghost = false, caret =
         rest.current?.(open);
       }, () => {});
     });
-    return () => { live = false; all.forEach((a) => a.cancel()); };
-  }, [phase, open]); // eslint-disable-line react-hooks/exhaustive-deps
+    const width = stage.clientWidth, height = stage.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (stage.clientWidth === width && stage.clientHeight === height) return;
+      setPieces(piecesOf(stage, letterRef.current.querySelector('.paper')));
+    });
+    observer.observe(stage);
+    return () => {
+      live = false;
+      observer.disconnect();
+      clock.current = Math.min(length, Math.max(0, all[0].currentTime ?? 0));
+      all.forEach((a) => a.cancel());
+    };
+  }, [phase, open, pieces]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the words being typed in view, also when the phone keyboard opens.
   useEffect(() => {
@@ -297,17 +336,16 @@ export default function Letter({ letter, open, speed = 1, ghost = false, caret =
   }, [phase, caret, letter.body, letter.sign]);
 
   const sheet = { name: letter.name, address: letter.address, body: letter.body, sign: letter.sign, ghost };
-  // Each piece hangs from the one above it, so moving one moves all below.
-  const joint = (i) => pieces[i] && (
-    <div className="joint" style={{ top: i ? '100%' : pieces[0][0], height: pieces[i][1] }}>
-      <div className="face"><div style={{ top: -pieces[i][0] }}><Sheet {...sheet} /></div><div className="shade-top" /><div className="shade-foot" /></div>
-      <div className="back"><div className="turned"><div className="shade-top" /><div className="shade-foot" /></div></div>
-      {joint(i + 1)}
+  // Pieces lie on top of each other; choreograph() puts each in its place. The letter
+  // folds away behind itself, so there the first piece is the nearest.
+  const chain = pieces.map(([from, height], i) => (
+    <div className="joint" key={i} style={{ height, zIndex: pieces.length - i }}>
+      <div className="face"><div style={{ top: -from }}><Sheet {...sheet} /></div><div className="shade-top" /><div className="shade-foot" /></div>
+      <div className="back"><div className="shade-top" /><div className="shade-foot" /></div>
     </div>
-  );
-  const flapPiece = (i) => {
-    if (!FLAP[i]) return null;
-    const [from, height] = FLAP[i].map((x) => `calc(var(--e) * ${x})`), tip = i === FLAP.length - 1;
+  ));
+  const flapPieces = FLAP.map((piece, i) => {
+    const [from, height] = piece.map((x) => `calc(var(--e) * ${x})`), tip = i === FLAP.length - 1;
     const art = (src) => (
       <div className="flap-art">
         <img src={src} alt="" />
@@ -315,23 +353,24 @@ export default function Letter({ letter, open, speed = 1, ghost = false, caret =
         <div className="shade-foot" style={{ top: `calc(${from} - 3px)`, height: `calc(${height} + 6px)` }} />
       </div>
     );
-    const place = { top: `calc(var(--e) * ${-FLAP[i][0]} + 1px)` }; // each piece overlaps the next by 1px
+    const place = { top: `calc(var(--e) * ${-piece[0]} + 1px)` }; // each piece overlaps the next by 1px
     return (
-      <div className={`joint${tip ? ' tip' : ''}`} style={{ top: i ? '100%' : 0, height }}>
+      <div className={`joint${tip ? ' tip' : ''}`} key={i} style={{ height }}>
         <div className="face">
           <div className="flap-full" style={place}>
             {art(flap)}
             {tip && <><img className="seal" src={seal} alt="" /><img className="seal-glow" src={sealGlow} alt="" /></>}
           </div>
         </div>
-        <div className="back"><div className="turned"><div className="flap-full" style={place}>
-          {tip && <img className="seal" src={sealBack} alt="" />}
-          {art(flapInside)}
-        </div></div></div>
-        {flapPiece(i + 1)}
+        <div className="back">
+          <div className="flap-full" style={place}>
+            {tip && <img className="seal" src={sealBack} alt="" />}
+            {art(flapInside)}
+          </div>
+        </div>
       </div>
     );
-  };
+  });
   return (
     <div className={`stage${phase === 'open' ? ' can-scroll' : ''}`} ref={stageRef}>
       <div className={`letter is-${phase}`} ref={letterRef} style={{ '--fold': FOLD }}>
@@ -345,7 +384,7 @@ export default function Letter({ letter, open, speed = 1, ghost = false, caret =
         </div>
         <div className="paper">
           <div className="cast" />
-          {phase === 'moving' && <div className="chain" aria-hidden="true">{joint(0)}</div>}
+          {phase === 'moving' && <div className="chain" aria-hidden="true">{chain}</div>}
           {phase === 'moving' && <div className="layers" />}
           <Sheet {...sheet} caret={caret} markRef={markRef} />
         </div>
@@ -353,7 +392,7 @@ export default function Letter({ letter, open, speed = 1, ghost = false, caret =
           <img className="env-sheet" src={pocket} alt="" />
           <div className="bulge" />
           <img className="flap-shadow" src={flap} alt="" />
-          <div className="flap">{flapPiece(0)}</div>
+          <div className="flap">{flapPieces}</div>
         </div>
         <div className="env env-side" aria-hidden="true" style={{ '--thick': THICK }} />
         <div className="env env-front">

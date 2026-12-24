@@ -21,7 +21,6 @@
   background:linear-gradient(90deg,#e6d5aa 0 14%,#6d5431 16% 20%,#d3bf90 22% 44%,#7d6339 46% 50%,#dac79a 52% 78%,#6d5431 80% 84%,#e0cfa2 86%);
 }
 .flap,.flap-inside{position:absolute;left:0;top:0;width:100%;aspect-ratio:780/350}
-.flap{perspective:1200px;perspective-origin:50% 70%}
 /* The flap once it is open: upside down above the envelope, just overlapping the hinge */
 .flap-inside{top:.5%;transform:rotateX(180deg);transform-origin:50% 0}
 /* The fold itself, so no sky shows through the flap's uneven edge */
@@ -40,7 +39,6 @@
 .is-closed .env-side,.is-closed .env-rear,.is-closed .env-fore,.is-closed .paper{visibility:hidden}
 .is-open .env{visibility:hidden}
 .is-moving .env,.is-moving .paper,.is-moving .seal-glow{will-change:transform,opacity}
-/* Not opacity here: that would flatten the 3D and stop the folds from bending. */
 .is-moving .joint,.is-moving .cast{will-change:transform}
 
 .address{position:absolute;inset:21% 6.5% 5% 7.5%;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;font-family:var(--hand)}
@@ -91,14 +89,13 @@
 .foot i{margin-right:.22em;font-family:var(--type);font-size:.92em}
 
 /* While it unfolds, the real sheet shows only its top panel. The rest hangs below it
-   as a chain of pieces, joined at the folds. */
+   as a row of pieces that meet at the folds. */
 .is-moving .paper>.sheet{clip-path:inset(0 0 calc(100% - var(--w)*var(--fold)) 0)}
-.chain{position:absolute;inset:0;perspective:1200px;perspective-origin:50% calc(var(--w)*var(--fold))}
-.joint{position:absolute;left:0;right:0;transform-origin:50% 0;transform-style:preserve-3d}
-.face,.back{position:absolute;inset:0 0 -.6px;overflow:hidden;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.chain{position:absolute;inset:0;isolation:isolate}
+.joint{position:absolute;left:0;right:0;top:0}
+.face,.back{position:absolute;inset:0 0 -.6px;overflow:hidden}
 .face>div:first-child{position:absolute;left:0;right:0}
-.back{transform:rotateX(180deg)}
-.turned{position:absolute;inset:0;transform:scaleY(-1)}
+.back{opacity:0}
 .tip>.face,.tip>.back{overflow:visible}
 .chain .back{inset:0 3px;background:url(./assets/paper.webp) 40% 60%/100% auto #dcc99c}
 .shade-top,.shade-foot{position:absolute;inset:0 3px;background:#2a1406;opacity:0}
